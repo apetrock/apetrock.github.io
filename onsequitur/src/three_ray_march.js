@@ -1,6 +1,18 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
+
+function readThemeColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const bgStr = cs.getPropertyValue('--bg').trim() || '#000000';
+  const fgStr = cs.getPropertyValue('--fg').trim() || '#e8e8e6';
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light' ? 1.0 : 0.0;
+  return {
+    bg: new THREE.Color(bgStr),
+    fg: new THREE.Color(fgStr),
+    isLight,
+  };
+}
 
 function default_transfer() {
   return `
@@ -14,6 +26,9 @@ function default_transfer() {
     
       internally defined uniforms:
       uniform float time;
+      uniform vec3 bg_color; //CSS --bg
+      uniform vec3 fg_color; //CSS --fg
+      uniform float is_light; //1.0 in light theme, 0.0 in dark
       uniform highp sampler2D tex0; //onsequitur.png
       uniform highp sampler2D tex1; //user text input texture
       uniform highp sampler2D tex2; //not used
@@ -55,9 +70,14 @@ function default_transfer() {
     //can't figure out why there is an artifact at the top,
     //so we'll clip it out
     r = pos.y > 0.98 ? 0.0 : r;
-    vec3 color = rainbowColor(1.0 - d);
-    color = d > 0.95 ? vec3(1.0) : color;
-    return vec4(color, 0.1*r*dp);
+    vec3 darkColor = d > 0.95 ? vec3(1.0) : rainbowColor(1.0 - d);
+    vec3 prism = pow(rainbowColor(0.02 + 0.56 * x + 1.3 * (1.0 - d)), vec3(1.4));
+    vec3 lightFront = mix(vec3(1.0, 0.96, 0.78), prism, 0.72);
+    vec3 lightTrail = mix(bg_color, prism, smoothstep(0.20, 0.95, d));
+    vec3 lightColor = d > 0.95 ? lightFront : lightTrail;
+    vec3 color = mix(darkColor, lightColor, is_light);
+    float alpha = mix(0.1, 0.085, is_light) * r * dp;
+    return vec4(color, alpha);
   }
   `
 }
@@ -72,13 +92,21 @@ let ThreeRayMarch = ({ className, inputText, inputCanvas1, uniqueKey }) => {
   const tex1Ref = useRef(null);
 
   useEffect(() => {
+    let cancelled = false;
     const loader = new THREE.TextureLoader();
     loader.load(process.env.PUBLIC_URL + '/onsequitur.png', (texture) => {
+      if (cancelled) {
+        texture.dispose();
+        return;
+      }
       texture.wrapS = THREE.ClampToEdgeWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
       tex0Ref.current = texture;
       update_textures();
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function update_textures() {
@@ -91,12 +119,29 @@ let ThreeRayMarch = ({ className, inputText, inputCanvas1, uniqueKey }) => {
     }
   }
 
+  function syncTheme() {
+    const theme = readThemeColors();
+    if (rendererRef.current) {
+      rendererRef.current.setClearColor(theme.bg, 1);
+    }
+    if (cubeRef.current && cubeRef.current.material && cubeRef.current.material.uniforms) {
+      const u = cubeRef.current.material.uniforms;
+      if (u.bg_color) u.bg_color.value.copy(theme.bg);
+      if (u.fg_color) u.fg_color.value.copy(theme.fg);
+      if (u.is_light) u.is_light.value = theme.isLight;
+    }
+  }
+
   function build_volume_material(input_transfer_fcn) {
+    const theme = readThemeColors();
     const material = new THREE.ShaderMaterial({
       uniforms: {
         time: { value: 0.0 },
         volume_scale: { value: new THREE.Vector3(8.0, 2.0, 2.0) },
         volume_pos: { value: new THREE.Vector3(0.0, 0.0, 0.0) },
+        bg_color: { value: theme.bg.clone() },
+        fg_color: { value: theme.fg.clone() },
+        is_light: { value: theme.isLight },
         tex0: { value: null },
         tex1: { value: null },
       },
@@ -128,6 +173,9 @@ let ThreeRayMarch = ({ className, inputText, inputCanvas1, uniqueKey }) => {
         precision highp int;
         precision highp float;
         uniform float time;
+        uniform vec3 bg_color;
+        uniform vec3 fg_color;
+        uniform float is_light;
 
         //uniform highp sampler3D volume;
         // WebGL doesn't support 1D textures, so we use a 2D texture for the transfer function
@@ -243,11 +291,8 @@ let ThreeRayMarch = ({ className, inputText, inputCanvas1, uniqueKey }) => {
             p += ray_dir * dt;
           }
 
-          //TODO: placeholder black background
-          //      replace with input texture for background
-          vec4 background = vec4(0.0, 0.0, 0.0, 1.0);
-          //background = texture(tex0, gl_FragCoord.xy / vec2(512.0, 512.0));
-          gl_FragColor= color + (1.0 - color.a) * background;
+          vec4 background = vec4(bg_color, 1.0);
+          gl_FragColor = color + (1.0 - color.a) * background;
         }
       `
     });
@@ -290,6 +335,13 @@ let ThreeRayMarch = ({ className, inputText, inputCanvas1, uniqueKey }) => {
     cube.position.set(position.x, position.y, position.z);
     scene.add(cube);
     cubeRef.current = cube;
+    syncTheme();
+
+    const themeObserver = new MutationObserver(syncTheme);
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
 
     // Set up controls
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -297,8 +349,10 @@ let ThreeRayMarch = ({ className, inputText, inputCanvas1, uniqueKey }) => {
     controls.dampingFactor = 0.05;
 
     // Animation loop
+    let rafId = 0;
     const animate = (time) => {
-      requestAnimationFrame(animate);
+      rafId = requestAnimationFrame(animate);
+      controls.update();
 
       if (cubeRef.current && cubeRef.current.material) {
         const material = cubeRef.current.material;
@@ -306,13 +360,28 @@ let ThreeRayMarch = ({ className, inputText, inputCanvas1, uniqueKey }) => {
         material.uniforms.volume_scale.value = cube.scale;
         material.uniforms.volume_pos.value = cube.position;
       }
-      
+
       renderer.render(scene, camera);
     };
     animate(0);
 
     // Clean up on unmount
     return () => {
+      cancelAnimationFrame(rafId);
+      themeObserver.disconnect();
+      controls.dispose();
+      geometry.dispose();
+      if (cubeRef.current && cubeRef.current.material) {
+        cubeRef.current.material.dispose();
+      }
+      if (tex0Ref.current) {
+        tex0Ref.current.dispose();
+        tex0Ref.current = null;
+      }
+      if (tex1Ref.current) {
+        tex1Ref.current.dispose();
+        tex1Ref.current = null;
+      }
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
       }
@@ -372,31 +441,37 @@ let ThreeRayMarch = ({ className, inputText, inputCanvas1, uniqueKey }) => {
 
 
   useEffect(() => {
-    if (inputText) {
-      // Update cube when input text changes
-      console.log("inputText changed", inputText);
-      let ctime = cubeRef.current.material.uniforms.time.value;
-      let material = build_volume_material(inputText);
-      cubeRef.current.material = material;
-      cubeRef.current.material.uniforms.time.value = ctime;
-
-      update_textures();
+    if (!inputText || !cubeRef.current) return;
+    const oldMaterial = cubeRef.current.material;
+    const ctime = oldMaterial.uniforms.time.value;
+    const material = build_volume_material(inputText);
+    cubeRef.current.material = material;
+    material.uniforms.time.value = ctime;
+    if (oldMaterial && oldMaterial !== material) {
+      oldMaterial.dispose();
     }
+    update_textures();
+    syncTheme();
   }, [inputText]);
 
 
   useEffect(() => {
-    if (inputCanvas1 || uniqueKey) {
-
+    if (!inputCanvas1 || !cubeRef.current) return;
+    if (tex1Ref.current && tex1Ref.current.image === inputCanvas1) {
+      tex1Ref.current.needsUpdate = true;
+    } else {
+      if (tex1Ref.current) {
+        tex1Ref.current.dispose();
+      }
       const texture = new THREE.CanvasTexture(inputCanvas1);
       texture.wrapS = THREE.ClampToEdgeWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.generateMipmaps = false;
+      texture.minFilter = THREE.LinearFilter;
       texture.needsUpdate = true;
       tex1Ref.current = texture;
-      cubeRef.current.material.uniforms.tex1.value = texture;
-      cubeRef.current.material.needsUpdate = true;
-      update_textures();
     }
+    update_textures();
   }, [inputCanvas1, uniqueKey]);
 
   return <div className={className} ref={containerRef} />;

@@ -2,15 +2,285 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-theme="dark"] {
+  --bg: #000000;
+  --surface: #0a0a0c;
+  --canvas-bg: #0a0a0c;
+  --fg: #e8e8e6;
+  --prose: #ef4444;
+  --accent: #ef4444;
+  --accent-hover: #f87171;
+  --muted: #8a8a8e;
+  --rule: #242428;
+  --ctrl-bg: #111114;
+  --ctrl-border: #2e2e34;
+  --icon-filter: hue-rotate(60deg);
+}
+
+[data-theme="light"] {
+  --bg: #ffffff;
+  --surface: #f8f8f6;
+  --canvas-bg: #f6f6f4;
+  --fg: #111111;
+  --prose: #222222;
+  --accent: #b91c1c;
+  --accent-hover: #991b1b;
+  --muted: #666666;
+  --rule: #e5e5e3;
+  --ctrl-bg: #ffffff;
+  --ctrl-border: #d4d4d0;
+  --icon-filter: invert(1) opacity(0.75);
+}
+
+html,
 body {
+  background-color: var(--bg);
+  color: var(--fg);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
     'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
     sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
+}
+
+.site-shell {
+  background-color: var(--bg);
+  color: var(--fg);
+  min-height: 100vh;
+}
+
+.site-prose,
+.site-prose .text-red-500,
+.site-prose .text-red-400,
+.site-prose .text-red-600 {
+  color: var(--prose);
+}
+
+.site-nav-link {
+  color: var(--accent);
+  font-size: 0.875rem;
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 1px solid transparent;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.site-nav-link:hover {
+  color: var(--accent-hover);
+}
+
+.site-nav-link.active {
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+.site-btn {
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--ctrl-bg);
+  border: 1px solid var(--ctrl-border);
+  border-radius: 3px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.site-btn:hover {
+  border-color: var(--accent);
+}
+
+.site-rule {
+  border-color: var(--rule);
+}
+
+.site-muted {
+  color: var(--muted);
+}
+
+.social-icon-img {
+  filter: var(--icon-filter);
+}
+
+.social-icon-img:hover {
+  filter: none;
+}
+
+/* Unified libgaudi WebGPU viewer */
+.gaudi-viewer {
+  width: 100%;
+}
+
+.gaudi-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+.gaudi-nav a {
+  color: var(--muted);
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 1px solid transparent;
+}
+
+.gaudi-nav a:hover {
+  color: var(--fg);
+}
+
+.gaudi-nav a.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 500;
+}
+
+.gaudi-nav.sub {
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 12px;
+}
+
+.gaudi-canvas {
+  display: block;
+  width: 100%;
+  height: 520px;
+  background-color: var(--canvas-bg);
+  border: 1px solid var(--rule);
+  cursor: grab;
+  touch-action: none;
+}
+
+.gaudi-canvas:active {
+  cursor: grabbing;
+}
+
+.gaudi-bar,
+.gaudi-params {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.gaudi-params {
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.gaudi-viewer button,
+.gaudi-viewer select,
+.gaudi-viewer input[type="text"] {
+  font: inherit;
+  font-size: 12px;
+  color: var(--fg);
+  background: var(--ctrl-bg);
+  border: 1px solid var(--ctrl-border);
+  border-radius: 3px;
+  padding: 3px 8px;
+}
+
+.gaudi-viewer button {
+  cursor: pointer;
+}
+
+.gaudi-viewer button:hover {
+  border-color: var(--accent);
+}
+
+.gaudi-viewer label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg);
+}
+
+.gaudi-viewer input[type="range"] {
+  width: 108px;
+  accent-color: var(--accent);
+}
+
+.gaudi-val {
+  min-width: 34px;
+  font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+}
+
+.gaudi-backend {
+  font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+}
+
+.gaudi-caption {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.gaudi-refs {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.gaudi-refs li {
+  margin: 2px 0;
+}
+
+.gaudi-refs a {
+  color: var(--fg);
+  opacity: 0.82;
+  text-decoration: underline;
+  text-decoration-color: var(--ctrl-border);
+  text-underline-offset: 2px;
+}
+
+.gaudi-refs a:hover {
+  opacity: 1;
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+.gaudi-error {
+  margin: 10px 0 0;
+  color: var(--accent);
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+}
+
+/* libgaudi launch page */
+.gaudi-demo-link {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.gaudi-demo-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.gaudi-repo-link {
+  color: var(--fg);
+  opacity: 0.78;
+  text-decoration: underline;
+  text-decoration-color: var(--ctrl-border);
+  text-underline-offset: 2px;
+}
+
+.gaudi-repo-link:hover {
+  opacity: 1;
+  color: var(--accent);
+  text-decoration-color: var(--accent);
 }

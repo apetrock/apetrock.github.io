@@ -10,6 +10,7 @@
 
 # production
 /build
+/public/socials
 
 # misc
 .DS_Store
