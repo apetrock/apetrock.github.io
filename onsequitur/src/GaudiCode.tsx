@@ -90,17 +90,70 @@ const GaudiCode: React.FC = () => {
     lx: 0,
     ly: 0,
   });
+  const sliderTimersRef = useRef<Record<string, number>>({});
+  const sliderDraftRef = useRef<Record<string, number>>({});
 
   const [catalog, setCatalog] = useState<SuiteEntry[]>([]);
   const [state, setState] = useState<AppState | null>(null);
   const [error, setError] = useState<string>('');
   const [sliderDraft, setSliderDraft] = useState<Record<string, number>>({});
 
+  const clearSliderTimers = useCallback(() => {
+    Object.values(sliderTimersRef.current).forEach((id) => window.clearTimeout(id));
+    sliderTimersRef.current = {};
+    sliderDraftRef.current = {};
+  }, []);
+
   const refreshState = useCallback((app: GaudiAppInstance) => {
     const next: AppState = JSON.parse(app.state_json());
     setState(next);
     setSliderDraft({});
+    sliderDraftRef.current = {};
   }, []);
+
+  const commitSlider = useCallback(
+    (key: string, val: number) => {
+      const t = sliderTimersRef.current[key];
+      if (t !== undefined) {
+        window.clearTimeout(t);
+        delete sliderTimersRef.current[key];
+      }
+      delete sliderDraftRef.current[key];
+      const app = appRef.current;
+      if (!app) return;
+      app.set_param(key, JSON.stringify(val));
+      refreshState(app);
+    },
+    [refreshState]
+  );
+
+  const scheduleSlider = useCallback(
+    (key: string, val: number) => {
+      sliderDraftRef.current[key] = val;
+      setSliderDraft((prev) => ({ ...prev, [key]: val }));
+      const prevTimer = sliderTimersRef.current[key];
+      if (prevTimer !== undefined) {
+        window.clearTimeout(prevTimer);
+      }
+      sliderTimersRef.current[key] = window.setTimeout(() => {
+        delete sliderTimersRef.current[key];
+        const latest = sliderDraftRef.current[key];
+        if (latest !== undefined) {
+          commitSlider(key, latest);
+        }
+      }, 180);
+    },
+    [commitSlider]
+  );
+
+  const flushSlider = useCallback(
+    (key: string, fallback: number) => {
+      if (sliderTimersRef.current[key] !== undefined || sliderDraftRef.current[key] !== undefined) {
+        commitSlider(key, sliderDraftRef.current[key] ?? fallback);
+      }
+    },
+    [commitSlider]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -195,6 +248,7 @@ const GaudiCode: React.FC = () => {
     return () => {
       cancelled = true;
       cancelAnimationFrame(rafId);
+      clearSliderTimers();
       if (cleanupWheel) cleanupWheel();
       if (themeObs) themeObs.disconnect();
       if (resizeObs) resizeObs.disconnect();
@@ -210,6 +264,7 @@ const GaudiCode: React.FC = () => {
   useEffect(() => {
     const app = appRef.current;
     if (!app || catalog.length === 0) return;
+    clearSliderTimers();
     const sObj = catalog.find((s) => s.id === suiteParam) || catalog[0];
     const dId = sObj.demos.some((d) => d.id === demoParam) ? demoParam : sObj.demos[0].id;
     app.select_demo(sObj.id, dId);
@@ -218,7 +273,7 @@ const GaudiCode: React.FC = () => {
     }
     syncCanvasBg(app, canvasRef.current);
     refreshState(app);
-  }, [suiteParam, demoParam, variantParam, catalog, refreshState]);
+  }, [suiteParam, demoParam, variantParam, catalog, refreshState, clearSliderTimers]);
 
   const activeSuite = catalog.find((s) => s.id === state?.suite) || catalog[0];
 
@@ -366,9 +421,16 @@ const GaudiCode: React.FC = () => {
                         step={p.step}
                         value={v}
                         onChange={(e) => {
-                          const n = Number(e.target.value);
-                          setSliderDraft((prev) => ({ ...prev, [p.key]: n }));
-                          appRef.current?.set_param(p.key, JSON.stringify(n));
+                          scheduleSlider(p.key, Number(e.target.value));
+                        }}
+                        onPointerUp={(e) => {
+                          flushSlider(p.key, Number(e.currentTarget.value));
+                        }}
+                        onKeyUp={(e) => {
+                          flushSlider(p.key, Number(e.currentTarget.value));
+                        }}
+                        onBlur={(e) => {
+                          flushSlider(p.key, Number(e.currentTarget.value));
                         }}
                       />
                       <span className="gaudi-val">{Number(v).toFixed(dec)}</span>
