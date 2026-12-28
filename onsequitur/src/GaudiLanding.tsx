@@ -190,6 +190,15 @@ const GaudiLanding: React.FC = () => (
             <code className="font-semibold">{crate.name}</code>
           </a>
           : {crate.description}
+          {crate.name === 'duchamp' && (
+            <>
+              {' '}
+              <span className="site-muted" aria-hidden="true">·</span>{' '}
+              <Link to="/libgaudi/duchamp/braid_planar" className="gaudi-demo-link">
+                braid planar
+              </Link>
+            </>
+          )}
         </li>
       ))}
     </ul>
