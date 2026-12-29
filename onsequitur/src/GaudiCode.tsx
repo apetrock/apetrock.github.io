@@ -39,6 +39,7 @@ interface AppState {
   playing: boolean;
   spin: boolean;
   ssao: boolean;
+  can_export_obj?: boolean;
   backend: string;
   params: ParamDesc[];
 }
@@ -53,6 +54,7 @@ interface GaudiAppInstance {
   set_ssao(enabled: boolean): void;
   set_bg(r: number, g: number, b: number): void;
   reset(): void;
+  export_obj_json?(): string;
   reset_camera(): void;
   orbit(dx: number, dy: number): void;
   zoom(delta: number): void;
@@ -284,6 +286,23 @@ const GaudiCode: React.FC = () => {
     refreshState(app);
   };
 
+  const handleExportObj = useCallback(() => {
+    const app = appRef.current;
+    if (!app?.export_obj_json) return;
+    const raw = app.export_obj_json();
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { filename: string; content: string };
+    const blob = new Blob([parsed.content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = parsed.filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, []);
+
   return (
     <div className="gaudi-viewer">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 mb-2">
@@ -403,6 +422,11 @@ const GaudiCode: React.FC = () => {
             >
               reset
             </button>
+            {state.can_export_obj && (
+              <button type="button" onClick={handleExportObj}>
+                export .obj
+              </button>
+            )}
           </div>
 
           {state.params.length > 0 && (
